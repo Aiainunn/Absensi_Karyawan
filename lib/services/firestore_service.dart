@@ -127,24 +127,30 @@ class FirestoreService {
   }
 
   // Get all attendances (admin)
-  Stream<List<AttendanceModel>> getAllAttendances({String? date}) {
+  Stream<List<AttendanceModel>> getAllAttendances({String? date}) async* {
     if (isFirebaseAvailable) {
       try {
         Query query = FirebaseFirestore.instance.collection('attendances');
         if (date != null) {
           query = query.where('date', isEqualTo: date);
         }
-        return query
+        yield* query
             .orderBy('date', descending: true)
             .limit(100)
             .snapshots()
             .map((snapshot) => snapshot.docs
                 .map((doc) => AttendanceModel.fromFirestore(doc))
                 .toList());
+        return;
       } catch (_) {}
     }
 
-    return _localDb.attendanceStream.map((list) {
+    final initial = _localDb.getAllAttendances();
+    yield date != null
+        ? initial.where((a) => a.date == date).toList()
+        : initial;
+
+    yield* _localDb.attendanceStream.map((list) {
       if (date != null) {
         return list.where((a) => a.date == date).toList();
       }
@@ -308,23 +314,26 @@ class FirestoreService {
   }
 
   // Get all requests (admin)
-  Stream<List<RequestModel>> getAllRequests({String? status}) {
+  Stream<List<RequestModel>> getAllRequests({String? status}) async* {
     if (isFirebaseAvailable) {
       try {
         Query query = FirebaseFirestore.instance.collection('requests');
         if (status != null) {
           query = query.where('status', isEqualTo: status);
         }
-        return query
+        yield* query
             .orderBy('createdAt', descending: true)
             .snapshots()
             .map((snapshot) => snapshot.docs
                 .map((doc) => RequestModel.fromFirestore(doc))
                 .toList());
+        return;
       } catch (_) {}
     }
 
-    return _localDb.requestStream.map((list) {
+    yield _localDb.getAllRequests(status: status);
+
+    yield* _localDb.requestStream.map((list) {
       if (status != null) {
         return list.where((r) => r.status == status).toList();
       }
@@ -358,20 +367,22 @@ class FirestoreService {
   // ── EMPLOYEES (Admin) ──
 
   // Get all employees
-  Stream<List<UserModel>> getAllEmployees() {
+  Stream<List<UserModel>> getAllEmployees() async* {
     if (isFirebaseAvailable) {
       try {
-        return FirebaseFirestore.instance
+        yield* FirebaseFirestore.instance
             .collection('users')
             .where('role', isEqualTo: 'employee')
             .snapshots()
             .map((snapshot) => snapshot.docs
                 .map((doc) => UserModel.fromFirestore(doc))
                 .toList());
+        return;
       } catch (_) {}
     }
 
-    return _localDb.employeeStream;
+    yield _localDb.getAllEmployees();
+    yield* _localDb.employeeStream;
   }
 
   // Get all users

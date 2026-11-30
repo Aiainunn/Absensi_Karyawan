@@ -78,6 +78,7 @@ class AdminProvider extends ChangeNotifier {
       _attendanceSubscription =
           _firestoreService.getAllAttendances().listen((data) {
         _attendances = data;
+        _recalculateTodayStats();
         notifyListeners();
       });
 
@@ -164,6 +165,25 @@ class AdminProvider extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+  }
+
+  // Recalculate today's attendance stats from _attendances
+  void _recalculateTodayStats() {
+    final now = DateTime.now();
+    final todayStr =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final todayList = _attendances.where((a) => a.date == todayStr).toList();
+    int present = 0;
+    int late = 0;
+    for (final att in todayList) {
+      if (att.status == 'present') present++;
+      if (att.status == 'late') late++;
+    }
+    _todayStats = {
+      'present': present,
+      'late': late,
+      'total': todayList.length,
+    };
   }
 
   // Get attendances filtered by date
