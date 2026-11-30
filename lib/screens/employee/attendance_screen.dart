@@ -1,4 +1,5 @@
-import 'dart:io';
+import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
@@ -18,7 +19,7 @@ class AttendanceScreen extends StatefulWidget {
 class _AttendanceScreenState extends State<AttendanceScreen>
     with SingleTickerProviderStateMixin {
   int _selectedMethod = 0; // 0 = Kamera, 1 = Sidik Jari
-  File? _capturedFaceImage;
+  Uint8List? _capturedImageBytes; // Untuk menampilkan gambar di Web & Native
   bool _isProcessing = false;
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
@@ -41,10 +42,13 @@ class _AttendanceScreenState extends State<AttendanceScreen>
     super.dispose();
   }
 
-  // Ambil foto selfie menggunakan kamera depan
+  // Ambil foto selfie menggunakan kamera (mendukung Web & Native / laptop webcam)
   Future<void> _takeSelfie() async {
     try {
       final picker = ImagePicker();
+
+      // Di Web, ImageSource.camera membuka dialog browser untuk webcam/kamera laptop
+      // Di Android/iOS, membuka kamera native seperti biasa
       final pickedFile = await picker.pickImage(
         source: ImageSource.camera,
         preferredCameraDevice: CameraDevice.front,
@@ -53,8 +57,10 @@ class _AttendanceScreenState extends State<AttendanceScreen>
       );
 
       if (pickedFile != null) {
+        // Gunakan readAsBytes() agar kompatibel di semua platform (Web + Native)
+        final bytes = await pickedFile.readAsBytes();
         setState(() {
-          _capturedFaceImage = File(pickedFile.path);
+          _capturedImageBytes = bytes;
         });
       }
     } catch (e) {
@@ -76,7 +82,7 @@ class _AttendanceScreenState extends State<AttendanceScreen>
     final user = auth.currentUser;
     if (user == null) return;
 
-    if (_selectedMethod == 0 && _capturedFaceImage == null) {
+    if (_selectedMethod == 0 && _capturedImageBytes == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Silakan ambil foto selfie wajah terlebih dahulu'),
@@ -108,7 +114,7 @@ class _AttendanceScreenState extends State<AttendanceScreen>
     if (mounted) {
       if (success) {
         setState(() {
-          _capturedFaceImage = null;
+          _capturedImageBytes = null;
         });
         _showSuccessDialog('Absen Masuk Berhasil!', 'Waktu masuk telah dicatat.');
       } else {
@@ -136,7 +142,7 @@ class _AttendanceScreenState extends State<AttendanceScreen>
     if (mounted) {
       if (success) {
         setState(() {
-          _capturedFaceImage = null;
+          _capturedImageBytes = null;
         });
         _showSuccessDialog('Absen Pulang Berhasil!', 'Terima kasih atas kerja keras hari ini.');
       } else {
@@ -468,6 +474,8 @@ class _AttendanceScreenState extends State<AttendanceScreen>
   }
 
   Widget _buildCameraView(BuildContext context, bool isDark) {
+    final hasImage = _capturedImageBytes != null;
+
     return Column(
       children: [
         GestureDetector(
@@ -479,14 +487,14 @@ class _AttendanceScreenState extends State<AttendanceScreen>
               color: isDark ? AppTheme.cardDarkAlt : Colors.grey.shade100,
               shape: BoxShape.circle,
               border: Border.all(
-                color: _capturedFaceImage != null
+                color: hasImage
                     ? AppTheme.accentGreen
                     : AppTheme.primaryBlue,
                 width: 3,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: (_capturedFaceImage != null
+                  color: (hasImage
                           ? AppTheme.accentGreen
                           : AppTheme.primaryBlue)
                       .withValues(alpha: 0.25),
@@ -496,8 +504,8 @@ class _AttendanceScreenState extends State<AttendanceScreen>
               ],
             ),
             child: ClipOval(
-              child: _capturedFaceImage != null
-                  ? Image.file(_capturedFaceImage!, fit: BoxFit.cover)
+              child: hasImage
+                  ? Image.memory(_capturedImageBytes!, fit: BoxFit.cover)
                   : Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -507,9 +515,11 @@ class _AttendanceScreenState extends State<AttendanceScreen>
                           color: AppTheme.primaryBlue.withValues(alpha: 0.8),
                         ),
                         const SizedBox(height: 8),
-                        const Text(
-                          'Ketuk untuk Ambil Foto',
-                          style: TextStyle(
+                        Text(
+                          kIsWeb
+                              ? 'Ketuk untuk Buka Webcam'
+                              : 'Ketuk untuk Ambil Foto',
+                          style: const TextStyle(
                             fontSize: 12,
                             color: AppTheme.textMuted,
                             fontWeight: FontWeight.w500,
@@ -527,14 +537,16 @@ class _AttendanceScreenState extends State<AttendanceScreen>
             TextButton.icon(
               onPressed: _takeSelfie,
               icon: Icon(
-                _capturedFaceImage != null
+                hasImage
                     ? Icons.replay_rounded
                     : Icons.add_a_photo_rounded,
                 size: 18,
                 color: AppTheme.primaryBlue,
               ),
               label: Text(
-                _capturedFaceImage != null ? 'Ambil Ulang Selfie' : 'Buka Kamera Depan',
+                hasImage
+                    ? 'Ambil Ulang Selfie'
+                    : (kIsWeb ? 'Buka Webcam' : 'Buka Kamera Depan'),
                 style: const TextStyle(
                   color: AppTheme.primaryBlue,
                   fontWeight: FontWeight.w600,

@@ -2,14 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../config/theme.dart';
 import '../../providers/auth_provider.dart';
-import '../../providers/attendance_provider.dart';
 import '../../providers/admin_provider.dart';
 import '../../widgets/custom_button.dart';
 
 class RegisterScreen extends StatefulWidget {
   final bool isAdminMode;
 
-  const RegisterScreen({super.key, this.isAdminMode = false});
+  const RegisterScreen({super.key, this.isAdminMode = true});
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -60,38 +59,28 @@ class _RegisterScreenState extends State<RegisterScreen>
     if (!_formKey.currentState!.validate()) return;
 
     final authProvider = context.read<AuthProvider>();
-    final isAdmin = widget.isAdminMode || authProvider.isAdmin;
+    final adminProvider = context.read<AdminProvider>();
 
-    // Hanya reset provider jika ini registrasi publik / guest, bukan admin menambah karyawan
-    if (!isAdmin) {
-      context.read<AttendanceProvider>().reset();
-      context.read<AdminProvider>().reset();
-    }
-
-    final success = await authProvider.register(
+    final success = await authProvider.registerEmployeeByAdmin(
       email: _emailController.text.trim(),
       password: _passwordController.text,
       name: _nameController.text.trim(),
       phone: _phoneController.text.trim(),
       position: _positionController.text.trim(),
       department: _departmentController.text.trim(),
-      autoLogin: !isAdmin,
     );
 
     if (mounted) {
       if (success) {
-        if (isAdmin) {
+        // Refresh data admin agar data karyawan yang baru dibuat langsung tampil
+        await adminProvider.refreshStats();
+
+        if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Karyawan ${_nameController.text.trim()} berhasil ditambahkan! 🎉'),
-              backgroundColor: AppTheme.accentGreen,
-            ),
-          );
-          Navigator.pop(context);
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Registrasi berhasil! Silakan masuk dengan akun Anda. 🎉'),
+              content: Text(
+                'Karyawan ${_nameController.text.trim()} berhasil ditambahkan! 🎉',
+              ),
               backgroundColor: AppTheme.accentGreen,
             ),
           );
@@ -100,7 +89,7 @@ class _RegisterScreenState extends State<RegisterScreen>
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(authProvider.error ?? 'Registrasi gagal'),
+            content: Text(authProvider.error ?? 'Gagal menambahkan karyawan'),
             backgroundColor: AppTheme.errorColor,
           ),
         );
@@ -138,7 +127,7 @@ class _RegisterScreenState extends State<RegisterScreen>
                     ),
                     const Spacer(),
                     Text(
-                      widget.isAdminMode ? 'Tambah Karyawan Baru' : 'Daftar Akun Baru',
+                      'Tambah Karyawan Baru',
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     const Spacer(),
@@ -402,45 +391,14 @@ class _RegisterScreenState extends State<RegisterScreen>
                           Consumer<AuthProvider>(
                             builder: (context, auth, _) {
                               return GradientButton(
-                                text: widget.isAdminMode
-                                    ? 'Simpan Karyawan'
-                                    : 'Daftar',
-                                icon: widget.isAdminMode
-                                    ? Icons.person_add_rounded
-                                    : Icons.how_to_reg_rounded,
+                                text: 'Simpan Karyawan',
+                                icon: Icons.person_add_rounded,
                                 isLoading: auth.isLoading,
                                 gradient: AppTheme.purpleGradient,
                                 onPressed: _handleRegister,
                               );
                             },
                           ),
-                          const SizedBox(height: 16),
-
-                          // Login link (hanya tampil jika bukan di dalam mode admin)
-                          if (!widget.isAdminMode)
-                            Center(
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text(
-                                    'Sudah punya akun? ',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodyMedium,
-                                  ),
-                                  GestureDetector(
-                                    onTap: () => Navigator.pop(context),
-                                    child: const Text(
-                                      'Masuk',
-                                      style: TextStyle(
-                                        color: AppTheme.primaryBlue,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
                           const SizedBox(height: 24),
                         ],
                       ),
